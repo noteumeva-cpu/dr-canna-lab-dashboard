@@ -244,6 +244,7 @@
     var bans = D.expressions.filter(function (e) { return e.st === 'ban'; });
     return head('인플루언서 시딩·공구', '컨텍스트 6-4·6-6 기준. 시트의 "진행여부"가 비어 있어 보드는 빈 상태로 시작합니다. 직접 입력하세요.') +
       '<div class="section" style="margin-top:0"><h3>시딩·협찬·공구 트래킹 보드</h3>' +
+      '<div class="note" style="margin-bottom:10px">원본 인플루언서 리스트는 구글 시트(4개 탭)에 있습니다. 시트의 "진행여부" 칸은 아직 비어 있어, 제안·진행 현황은 이 보드나 시트에 직접 기록해야 합니다(업무 관리 → 데이터 연결 현황).</div>' +
       '<div class="warn">계정 표시명과 단계만 입력하세요. 연락처, 수수료·단가, 정산 금액, 개인정보는 입력하지 않습니다. 판매력 검증이 아니라 근거 유형 기준의 등급입니다.</div>' +
       '<div class="form"><label>계정 표시명<input id="b-name" maxlength="40" placeholder="예: @account"></label>' +
       '<label>등급<select id="b-grade"><option>A</option><option>B</option><option>C</option></select></label>' +
@@ -360,9 +361,16 @@
       })) +
       '<h3 style="margin:22px 0 8px">콘텐츠 성과 기록</h3><div class="empty">비어 있습니다. 실제 값(조회, 유지율, 저장, 공유, 문의·클릭, 구매 전환)이 들어오면 채웁니다. 없는 수치는 만들지 않습니다.</div>';
   }
+  function wkSync() {
+    return '<div class="note">이 사이트는 정적 페이지라 Notion·구글 시트와 실시간으로 이어지지 않습니다. 대신 Claude가 원본을 읽어 이 화면의 데이터(data.js)를 갱신하고, 아래에 조회 기준일을 남깁니다. 갱신하려면 "Notion·시트 다시 확인해서 반영해줘"라고 요청하세요.</div><div style="height:12px"></div>' +
+      table(['원본', '상태', '확인한 내용', '조회일'], D.sync.map(function (x) {
+        return '<tr><td><b>' + esc(x.n) + '</b></td><td><span class="badge b-ok">' + esc(x.st) + '</span></td><td>' + esc(x.r) + '</td><td>' + esc(x.d) + '</td></tr>';
+      })) +
+      '<div class="warn" style="margin-top:12px">인플루언서 계정별 정보(ID, 팔로워, 공구 이력, 등급)는 이 사이트가 공개 주소라 싣지 않았습니다. 계정별 내용은 구글 시트에서 보세요. 계정 정보·장부·계약서 페이지는 열지 않았습니다.</div>';
+  }
   function viewWork() {
-    var subs = [['items', '확인 필요 목록'], ['agenda', '화요일 미팅 안건'], ['kw', '키워드 현황'], ['cal', '콘텐츠 캘린더'], ['log', '변경 이력']];
-    var body = { items: wkItems, agenda: wkAgenda, kw: wkKw, cal: wkCal, log: wkLog }[ui.workSub]();
+    var subs = [['items', '확인 필요 목록'], ['agenda', '화요일 미팅 안건'], ['kw', '키워드 현황'], ['cal', '콘텐츠 캘린더'], ['log', '변경 이력'], ['sync', '데이터 연결 현황']];
+    var body = { items: wkItems, agenda: wkAgenda, kw: wkKw, cal: wkCal, log: wkLog, sync: wkSync }[ui.workSub]();
     return head('업무 관리 · 확인 필요 목록', '컨텍스트 6·10·11장 기준. 브랜드 측 답변과 근거 자료를 받아야 닫히는 항목입니다.') +
       '<div class="sub">' + subs.map(function (s) {
         return '<button class="chip' + (ui.workSub === s[0] ? ' on' : '') + '" data-act="worksub" data-v="' + s[0] + '">' + s[1] + '</button>';
@@ -492,7 +500,7 @@
   }
 
   /* 초기 화면 */
-  $('#asof').textContent = '컨텍스트 ' + D.meta.version + ' · ' + D.meta.ctxDate + ' 기준 · ' + D.meta.lastMeeting + ' 이후 회의 기록 없음';
+  $('#asof').textContent = '컨텍스트 ' + D.meta.version + ' · ' + D.meta.ctxDate + ' 기준 · Notion·시트 확인 ' + D.meta.syncDate + ' · ' + D.meta.lastMeeting + ' 이후 회의 기록 없음';
   $('.top-meta').insertAdjacentHTML('beforeend',
     '<button class="btn sm" data-act="export" title="체크·보드·캘린더 입력을 파일로 저장">내보내기</button>' +
     '<button class="btn sm" data-act="import" title="내보낸 파일 불러오기">불러오기</button>' +
