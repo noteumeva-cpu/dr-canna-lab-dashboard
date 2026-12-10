@@ -198,7 +198,7 @@
       D.hempRef.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div></div>';
   }
   function compSun() {
-    var own = '<tr style="background:var(--green-l)"><td><b>닥터 칸나 랩</b></td><td>실키 선크림</td><td>50ml</td><td>쿠팡 검색 결과 22,410원 ' + badge('verify') + '</td><td>소구 후보: 눈시림·밀착감, 진정·장벽 케어 ' + badge('verify') + '</td></tr>';
+    var own = '<tr style="background:var(--green-l)"><td><b>닥터 칸나 랩</b></td><td>크림 선크림 <span class="hint">(자사몰 표기: 닥터칸나랩 햄프씨드 크림 선크림)</span></td><td>50ml (쿠팡 표기)</td><td>자사몰 판매가 21,900원 (2026-12-10) ' + badge('ok') + ' · 쿠팡 검색 결과 22,410원 (2026-11-07) ' + badge('verify') + '</td><td>소구 후보: 눈시림·밀착감, 진정·장벽 케어 ' + badge('verify') + '</td></tr>';
     return snap() + '<div style="height:12px"></div>' +
       table(['브랜드', '제품', '용량 표기', '가격 관측', '메시지·차별축'], [own].concat(D.compSun.map(function (c) {
         return '<tr><td>' + esc(c.br) + '</td><td>' + esc(c.p) + '</td><td>' + esc(c.vol) + '</td><td>' + esc(c.pr) + '</td><td>' + esc(c.msg) + '</td></tr>';
@@ -216,7 +216,7 @@
       '<div class="warn" style="margin-top:14px">차별화 방향은 모두 검증 전 가설입니다. 근거 자료(10장 1~3번)가 오기 전에는 "근거 중심" 콘텐츠도 실사용 데모와 정보형 질문 수준으로만 만듭니다.</div>';
   }
   function viewComp() {
-    var subs = [['balm', '힐링밤 · 밤·대체재'], ['sun', '실키 선크림'], ['gongu', '공구 패턴·차별화']];
+    var subs = [['balm', '힐링밤 · 밤·대체재'], ['sun', '크림 선크림'], ['gongu', '공구 패턴·차별화']];
     var body = ui.compSub === 'balm' ? compBalm() : ui.compSub === 'sun' ? compSun() : compGongu();
     return head('경쟁사 분석', '컨텍스트 5장 기준 · 내부 분석 전용. 경쟁사 가격은 관측 스냅샷이며 대외 글에는 쓰지 않습니다.') +
       '<div class="sub">' + subs.map(function (s) {
@@ -297,7 +297,7 @@
   function wkItems() {
     var all = allItems();
     var open = all.filter(function (i) { return !i.done; }).length;
-    return '<div class="note">컨텍스트 기준(' + D.meta.ctxDate + ') 10장 24건은 모두 미해결입니다. 아래 체크는 이 브라우저의 임시 표시이며, 정식 반영은 갱신 패치 → 승인자 확인 → 컨텍스트 파일 교체 순서로 합니다. "P-" 항목은 승인 전 소개서 패치에서 온 것입니다.</div>' +
+    return '<div class="note">컨텍스트 기준(' + D.meta.ctxDate + ') 10장 24건과 2026-12-10 패치 제안 7건(25~31번)은 모두 미해결입니다. 아래 체크는 이 브라우저의 임시 표시이며, 정식 반영은 갱신 패치 → 승인자 확인 → 컨텍스트 파일 교체 순서로 합니다. "P-" 항목은 승인 전 소개서 패치에서 온 것입니다.</div>' +
       '<div class="toolbar" style="margin-top:12px"><input type="search" id="item-q" placeholder="항목 검색 (예: 성적서, 쿠팡)" value="' + esc(ui.itemQ) + '" aria-label="항목 검색">' +
       '<span class="hint" id="item-count">미해결 ' + open + ' / 전체 ' + all.length + '</span></div>' +
       '<div class="chips" style="margin-bottom:12px">' + [['all', '전체'], ['open', '미해결'], ['done', '해결']].map(function (f) {
@@ -368,9 +368,21 @@
       })) +
       '<div class="warn" style="margin-top:12px">인플루언서 계정별 정보(ID, 팔로워, 공구 이력, 등급)는 이 사이트가 공개 주소라 싣지 않았습니다. 계정별 내용은 구글 시트에서 보세요. 계정 정보·장부·계약서 페이지는 열지 않았습니다.</div>';
   }
+  function wkNaming() {
+    var N = D.naming;
+    return '<div class="note">제품명 기준일 ' + esc(N.d) + '. 자동화·검색·문구 작업에서 아래 기준을 쓰세요.</div><div style="height:12px"></div>' +
+      '<div class="card"><h3>제품명 기준</h3><table class="tbl"><tbody>' +
+      '<tr><td><b>통일 표기</b></td><td>' + esc(N.canonical) + ' <span class="badge b-ok">확인됨</span></td></tr>' +
+      '<tr><td><b>자사몰 정식명</b></td><td>' + esc(N.official) + '</td></tr>' +
+      '<tr><td><b>더 쓰지 않는 표기</b></td><td>' + N.retired.map(esc).join(' · ') + '</td></tr>' +
+      '</tbody></table></div><div style="height:12px"></div>' +
+      '<h4>Notion에서 바꾼 곳</h4>' + table(['페이지', '바꾼 내용'], N.notion.map(function (x) { return '<tr><td>' + esc(x.p) + '</td><td>' + esc(x.c) + '</td></tr>'; })) +
+      '<div style="height:12px"></div><h4>일부러 그대로 둔 곳</h4>' + table(['항목', '이유'], N.keep.map(function (x) { return '<tr><td>' + esc(x.t) + '</td><td>' + esc(x.n) + '</td></tr>'; })) +
+      '<div style="height:12px"></div><h4>확인 후 바꿀 곳</h4>' + table(['항목', '이유'], N.unchanged.map(function (x) { return '<tr><td>' + esc(x.p) + '</td><td>' + esc(x.c) + '</td></tr>'; }));
+  }
   function viewWork() {
-    var subs = [['items', '확인 필요 목록'], ['agenda', '화요일 미팅 안건'], ['kw', '키워드 현황'], ['cal', '콘텐츠 캘린더'], ['log', '변경 이력'], ['sync', '데이터 연결 현황']];
-    var body = { items: wkItems, agenda: wkAgenda, kw: wkKw, cal: wkCal, log: wkLog, sync: wkSync }[ui.workSub]();
+    var subs = [['items', '확인 필요 목록'], ['agenda', '화요일 미팅 안건'], ['kw', '키워드 현황'], ['cal', '콘텐츠 캘린더'], ['log', '변경 이력'], ['sync', '데이터 연결 현황'], ['naming', '명칭 기준']];
+    var body = { items: wkItems, agenda: wkAgenda, kw: wkKw, cal: wkCal, log: wkLog, sync: wkSync, naming: wkNaming }[ui.workSub]();
     return head('업무 관리 · 확인 필요 목록', '컨텍스트 6·10·11장 기준. 브랜드 측 답변과 근거 자료를 받아야 닫히는 항목입니다.') +
       '<div class="sub">' + subs.map(function (s) {
         return '<button class="chip' + (ui.workSub === s[0] ? ' on' : '') + '" data-act="worksub" data-v="' + s[0] + '">' + s[1] + '</button>';
