@@ -437,6 +437,14 @@
     if (!P) return S;
     var tag = function (arr) { return arr.map(function (i) { return { t: i.t, b: i.b, src: 'prod' }; }); };
     var g = function (grp, o) { o.grp = grp; return o; };
+    var R = P.reels;
+    if (R) {
+      [['r-head', '릴스 · 제품 표기', R.head], ['r-must', '릴스 · 필수 문구 (토씨까지 그대로)', R.must], ['r-hook', '릴스 · 인트로 후킹 5안 (0~5초, 하나만 선택)', R.hooks],
+       ['r-flow', '릴스 · 구성 (45~60초)', R.flow], ['r-need', '릴스 · 모든 영상 필수 요소', R.need], ['r-free', '릴스 · 자유롭게 바꿔도 되는 것', R.free],
+       ['r-tags', '릴스 · 해시태그', R.tags], ['r-caut', '릴스 · 주의사항', R.caution], ['r-sub', '릴스 · 제출', R.submit]].forEach(function (x) {
+        if (x[2] && x[2].length) S.push(g('reels', { key: x[0], h: x[1], items: tag(x[2]) }));
+      });
+    }
     if (purpose === 'seed' || purpose === 'both') {
       S.push(g('seed', { key: 'p-scene', h: '시딩 · 사용 장면', items: tag(P.seed.scenes) }));
       S.push(g('seed', { key: 'p-review', h: '시딩 · 후기·체감 표현', items: tag(P.seed.review) }));
@@ -465,7 +473,7 @@
   function plain(t) {
     return String(t).replace(/\s*\((?:컨텍스트|10장)[^)]*\)/g, '').replace(/\s*\(10장[^)]*\)/g, '');
   }
-  var GRP = { seed: '시딩', gonggu: '공구', expr: '상품 표현 기준' };
+  var GRP = { reels: '릴스 가이드 (2026-12-10 가이드라인 기준)', seed: '시딩', gonggu: '공구', expr: '상품 표현 기준' };
   function briefTitle(mode, pid, purpose) {
     return mode === 'prod' ? prodName(pid) + ' · ' + (purpose === 'seed' ? '시딩' : purpose === 'both' ? '시딩+공구' : '공구') : '브랜드 공통';
   }
