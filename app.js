@@ -20,7 +20,7 @@
       try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ }
     }
   };
-  var KEYS = ['kl.checks', 'kl.board', 'kl.cal', 'kl.resolved'];
+  var KEYS = ['kl.checks', 'kl.board', 'kl.cal', 'kl.resolved', 'kl.inf', 'kl.cost', 'kl.fchk', 'kl.mode'];
 
   var badge = function (b) { return b ? '<span class="badge b-' + b + '">[' + D.badges[b] + ']</span>' : ''; };
   var useLabel = '<span class="badge b-use">사용 가능(조건부)</span>';
@@ -33,13 +33,17 @@
     { id: 'legal', label: '⚖️ 법적·표현 가이드' },
     { id: 'comp', label: '🔍 경쟁사 분석' },
     { id: 'seed', label: '🤝 인플루언서 시딩·공구' },
+    { id: 'guide', label: '🧭 시딩·공구 가이드' },
+    { id: 'plan', label: '🛰 채널·퍼널·비용' },
+    { id: 'infl', label: '👥 인플루언서 관리' },
     { id: 'work', label: '📋 업무 관리' },
     { id: 'road', label: '🚀 브랜드 발전 방향' }
   ];
   var ui = {
     tab: 'status', proj: '전체',
     exprSt: 'all', exprScope: '전체', exprQ: '',
-    compSub: 'balm', workSub: 'items', itemF: 'all', itemQ: ''
+    compSub: 'balm', workSub: 'items', itemF: 'all', itemQ: '',
+    mode: store.get('kl.mode', 'common') === 'prod' ? 'prod' : 'common', gprod: 'balm', gpurp: 'seed'
   };
 
   function head(title, desc) {
@@ -405,8 +409,322 @@
       '<p class="hint" style="margin-top:6px">연령별 구매율, 가격 탄력성, 공구 구매 가능성은 자체 고객 데이터가 없어 수치로 쓰지 않습니다.</p></div>';
   }
 
+  /* ───────── 탭: 시딩·공구 가이드 · 브리프 ───────── */
+  function prodName(id) {
+    var p = D.products.filter(function (x) { return x.id === id; })[0];
+    return p ? p.name : id;
+  }
+  function stItem(st) { return st === 'ban' ? 'ban' : st === 'verify' ? 'verify' : ''; }
+  // 공통 + (상품) + (시딩/공구) 항목을 한 번에 만든다. 같은 key는 상품 쪽이 우선.
+  function compose(mode, pid, purpose) {
+    var G = D.guide, C = G.common, P = mode === 'prod' ? G.products[pid] : null;
+    var ov = P ? (P.override || {}) : {};
+    var S = [];
+    S.push({ key: 'tone', h: '브랜드 톤', items: [{ t: C.tone.t, b: C.tone.b }] });
+    S.push({
+      key: 'ban', h: '공통 금지 표현', items: D.expressions.filter(function (e) { return e.scope === '공통' && e.st === 'ban'; })
+        .map(function (e) { return { t: e.t, b: 'ban', alt: e.alt }; })
+    });
+    function rule(key) {
+      var c = C[key];
+      if (ov[key]) return { key: key, h: c.h, items: ov[key].items.map(function (i) { return { t: i.t, b: i.b, src: 'prod' }; }) };
+      var items = key === 'absolute'
+        ? [{ t: c.items.map(function (i) { return i.t; }).join(' · '), b: 'ban', alt: c.alt }]
+        : c.items.map(function (i) { return { t: i.t, b: i.b }; });
+      return { key: key, h: c.h, items: items };
+    }
+    ['absolute', 'numbers', 'ad', 'tags'].forEach(function (k) { S.push(rule(k)); });
+    if (!P) return S;
+    var tag = function (arr) { return arr.map(function (i) { return { t: i.t, b: i.b, src: 'prod' }; }); };
+    if (purpose === 'seed') {
+      S.push({ key: 'p-scene', h: '시딩 · 사용 장면', items: tag(P.seed.scenes) });
+      S.push({ key: 'p-review', h: '시딩 · 후기·체감 표현', items: tag(P.seed.review) });
+      S.push({ key: 'p-ad', h: '시딩 · 광고 표기', items: [{ t: '위 "광고 표기" 규칙을 그대로 적용한다 (모든 게시물에 광고 표기, 클린본·2차 활용 동의 여부는 조건 칸에서 확인)', b: 'ok', src: 'prod' }] });
+    } else {
+      S.push({ key: 'p-price', h: '공구 · 가격·할인율', items: tag(P.gonggu.price) });
+      S.push({ key: 'p-link', h: '공구 · 판매 링크', items: [{ t: P.gonggu.linkNote.t, b: P.gonggu.linkNote.b, src: 'prod', link: P.link }] });
+    }
+    var prod = D.products.filter(function (x) { return x.id === pid; })[0] || { usable: [], hold: [] };
+    var ex = D.expressions.filter(function (e) { return e.scope === P.scope; });
+    var seen = {};
+    var sk = function (t) { return String(t).replace(/[^가-힣A-Za-z0-9]/g, '').slice(0, 8); };
+    function add(arr, it) { var k = sk(it.t); if (!seen[it.t] && !seen['k:' + k]) { seen[it.t] = 1; seen['k:' + k] = 1; arr.push(it); } }
+    var use = [], hold = [], ban = [];
+    prod.usable.forEach(function (u) { add(use, { t: u.t + (u.note ? ' — ' + u.note : ''), b: '', st: 'use', src: 'prod' }); seen[u.t] = 1; seen['k:' + sk(u.t)] = 1; });
+    ex.filter(function (e) { return e.st === 'use'; }).forEach(function (e) { if (!seen[e.t]) add(use, { t: e.t, st: 'use', src: 'prod', note: e.cond ? '조건: ' + e.cond : '' }); });
+    prod.hold.forEach(function (h) { (h.b === 'ban' ? ban : hold).push({ t: h.t, b: h.b, src: 'prod' }); seen[h.t] = 1; seen['k:' + sk(h.t)] = 1; });
+    ex.filter(function (e) { return e.st !== 'use'; }).forEach(function (e) { add(e.st === 'ban' ? ban : hold, { t: e.t, b: stItem(e.st), alt: e.alt, src: 'prod' }); });
+    S.push({ key: 'x-use', h: '사용 가능 표현 (조건부)', items: use, use: true });
+    S.push({ key: 'x-hold', h: '보류 표현 (근거 확인 전)', items: hold });
+    S.push({ key: 'x-ban', h: '사용 금지 표현 (상품)', items: ban });
+    return S;
+  }
+  function plain(t) {
+    return String(t).replace(/\s*\((?:컨텍스트|10장)[^)]*\)/g, '').replace(/\s*\(10장[^)]*\)/g, '');
+  }
+  function briefTitle(mode, pid, purpose) {
+    return mode === 'prod' ? prodName(pid) + ' · ' + (purpose === 'seed' ? '시딩' : '공구') : '브랜드 공통';
+  }
+  function briefText(mode, pid, purpose) {
+    var S = compose(mode, pid, purpose), L = [], todo = [];
+    L.push('[닥터칸나랩 인플루언서 브리프 · ' + briefTitle(mode, pid, purpose) + ']');
+    L.push('※ 이 초안은 담당자 확인 후 보냅니다.');
+    S.forEach(function (s) {
+      if (!s.items.length) return;
+      L.push(''); L.push('■ ' + s.h);
+      s.items.forEach(function (i) {
+        var line = '- ' + plain(i.t) + (i.alt ? ' (대체: ' + i.alt + ')' : '') + (i.note ? ' (' + i.note + ')' : '') + (i.link ? ' ' + i.link : '');
+        L.push(line);
+        if (/확인 필요/.test(i.t)) todo.push(s.h + ': ' + plain(i.t));
+      });
+    });
+    if (todo.length) { L.push(''); L.push('[발송 전 삭제: 확인 필요]'); todo.forEach(function (x) { L.push('- ' + x); }); }
+    return L.join('\n');
+  }
+  function briefTsv(mode, pid, purpose) {
+    var S = compose(mode, pid, purpose), R = [['구분', '섹션', '내용', '상태', '대체·비고']];
+    var cell = function (x) { return String(x == null ? '' : x).replace(/[\t\r\n]+/g, ' ').trim(); };
+    S.forEach(function (s) {
+      s.items.forEach(function (i) {
+        var st = i.st ? (i.st === 'use' ? '사용 가능(조건부)' : D.badges[i.st]) : (i.b ? D.badges[i.b] : '');
+        R.push([briefTitle(mode, pid, purpose), s.h, plain(i.t) + (i.link ? ' ' + i.link : ''), st, i.alt || i.note || '']);
+      });
+    });
+    return R.map(function (r) { return r.map(cell).join('\t'); }).join('\n');
+  }
+  function itemHtml(i) {
+    var st = i.st === 'use' ? '<span class="badge b-use">사용 가능(조건부)</span>' : badge(i.b);
+    var t = i.link ? esc(plain(i.t)) + ' <a href="' + esc(i.link) + '" target="_blank" rel="noopener noreferrer">' + esc(i.link) + '</a>' : esc(plain(i.t));
+    return '<li>' + (st ? st + ' ' : '') + t + (i.src === 'prod' ? ' <span class="tag">상품 기준</span>' : '') +
+      (i.alt ? '<div class="hint">대체: ' + esc(i.alt) + '</div>' : '') + (i.note ? '<div class="hint">' + esc(i.note) + '</div>' : '') + '</li>';
+  }
+  function guideSelectors() {
+    var G = D.guide, h = '';
+    if (ui.mode === 'prod') {
+      h += '<div class="gsel"><b>상품군 · 상품</b>' + G.categories.map(function (c) {
+        var ps = Object.keys(G.products).filter(function (id) { return G.products[id].cat === c.id; });
+        if (!ps.length) return '';
+        return '<span class="gcat">' + esc(c.name) + '</span>' + ps.map(function (id) {
+          return '<button class="chip' + (ui.gprod === id ? ' on' : '') + '" data-act="gprod" data-v="' + id + '">' + esc(prodName(id)) + '</button>';
+        }).join('');
+      }).join('') + '</div>' +
+        '<div class="gsel"><b>용도</b>' + [['seed', '시딩용'], ['gonggu', '공구용']].map(function (p) {
+          return '<button class="chip' + (ui.gpurp === p[0] ? ' on' : '') + '" data-act="gpurp" data-v="' + p[0] + '">' + p[1] + '</button>';
+        }).join('') + '</div>';
+    }
+    return h;
+  }
+  function viewGuide() {
+    var G = D.guide, mode = ui.mode, pid = ui.gprod, purpose = ui.gpurp;
+    if (!G.products[pid]) pid = ui.gprod = Object.keys(G.products)[0];
+    var S = compose(mode, pid, purpose), txt = briefText(mode, pid, purpose);
+    var desc = mode === 'common' ? '브랜드 공통: 시딩·공구 안내에 공통으로 들어가는 것만 보입니다.' : '상품별: 브랜드 공통 위에 상품 항목을 더합니다. 겹치는 항목은 상품 쪽이 우선하고 "상품 기준" 표시가 붙습니다.';
+    return head('시딩·공구 가이드 · 브리프', desc) +
+      '<div class="card gpick">' + guideSelectors() + '<div class="hint">현재 선택: <b>' + esc(briefTitle(mode, pid, purpose)) + '</b> · 기준일 ' + esc(G.d) + '. 값이 없는 칸은 지어내지 않고 "확인 필요"로 표시합니다.</div></div>' +
+      '<div class="grid g2 gcards">' + S.map(function (s) {
+        if (!s.items.length) return '';
+        return '<div class="card"><h4>' + esc(s.h) + '</h4><ul class="glist">' + s.items.map(itemHtml).join('') + '</ul></div>';
+      }).join('') + '</div>' +
+      '<div class="section"><h3>브리프 복사</h3><div class="note" style="margin-bottom:10px">위 선택대로 만든 문장입니다. 보내기 전에 담당자 확인이 필요하며, 마지막 "확인 필요" 목록은 발송 전에 지웁니다.</div>' +
+      '<textarea id="brief" class="brief" readonly rows="16" aria-label="브리프 문장">' + esc(txt) + '</textarea>' +
+      '<div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="gcopy">브리프 복사</button><button class="btn" data-act="gtsv">구글 시트용 TSV 복사</button><span id="gmsg" class="hint" role="status"></span></div></div>';
+  }
+  function renderMode() {
+    $('#modebar').innerHTML = '<b>가이드 모드</b>' + [['common', '브랜드 공통'], ['prod', '상품별']].map(function (m) {
+      return '<button class="chip' + (ui.mode === m[0] ? ' on' : '') + '" data-act="mode" data-v="' + m[0] + '">' + m[1] + '</button>';
+    }).join('') + '<span class="hint">시딩·공구 가이드 탭에 적용됩니다</span>';
+  }
+  function copyText(txt, okMsg) {
+    var done = function () { var m = $('#gmsg'); if (m) m.textContent = okMsg; };
+    var fallback = function () {
+      var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { var m = $('#gmsg'); if (m) m.textContent = '복사에 실패했습니다. 위 글상자에서 직접 선택해 복사하세요.'; }
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
+  }
+
+  /* ───────── 탭: 채널·퍼널·비용 ───────── */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function today() { return ymd(new Date()); }
+  function weekStart() { var d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
+  function infList() { var l = store.get('kl.inf', []); return Array.isArray(l) ? l : []; }
+  function stIdx(s) { return D.plan.infl.status.indexOf(s); }
+  function metrics(list) {
+    var n = function (min) { return list.filter(function (r) { return stIdx(r.status) >= min; }).length; };
+    var div = function (a, b) { return b ? Math.round(a / b * 100) + '% (' + a + '/' + b + ')' : '데이터 없음'; };
+    return {
+      resp: div(n(2), n(1)), post: div(n(4), n(3)), conv: div(n(5), n(4)), reuse: n(6) + '건 (동의 기준)'
+    };
+  }
+  function viewPlan() {
+    var P = D.plan, list = infList(), M = metrics(list), ws = weekStart(), chk = store.get('kl.fchk', {});
+    var ch = '<div class="grid g2">' + P.channels.map(function (c) {
+      return '<div class="card"><h3>' + esc(c.name) + ' <span class="tag">' + esc(c.kind) + '</span></h3><div class="hint">' + esc(c.note) + '</div>' +
+        '<table class="kv" style="margin-top:10px">' + c.rows.map(function (r) {
+          return '<tr><th>' + esc(r.k) + '</th><td>' + r.v.map(function (i) { return '<div>' + badge(i.b) + ' ' + esc(i.t) + '</div>'; }).join('') + '</td></tr>';
+        }).join('') + '</table></div>';
+    }).join('') + '</div>';
+    var fn = '<div class="note" style="margin-bottom:10px">이번 주 시작일 ' + esc(ws) + ' (월요일 기준). 체크는 주가 바뀌면 새로 시작합니다. 지표는 "인플루언서 관리" 탭 목록의 상태로 자동 계산합니다. 목록이 비어 있으면 "데이터 없음"입니다.</div>' +
+      '<div class="grid g2">' + P.funnel.map(function (s) {
+        return '<div class="card"><h3>' + esc(s.name) + '</h3><div class="hint">' + esc(s.goal) + '</div>' +
+          '<h4 style="margin:10px 0 4px">이번 주 실행 체크리스트</h4><ul class="glist">' + s.checks.map(function (t, i) {
+            var k = ws + ':' + s.id + ':' + i;
+            return '<li><label><input type="checkbox" data-act="fchk" data-k="' + k + '"' + (chk[k] ? ' checked' : '') + '> ' + esc(t) + '</label></li>';
+          }).join('') + '</ul>' +
+          '<h4 style="margin:10px 0 4px">지표</h4><table class="kv">' + s.metrics.map(function (m) {
+            return '<tr><th>' + esc(m.n) + '</th><td><b>' + esc(M[m.k]) + '</b><div class="hint">계산: ' + esc(m.f) + '</div></td></tr>';
+          }).join('') + '</table></div>';
+      }).join('') + '</div>';
+    var c = store.get('kl.cost', {}), C = P.cost;
+    var num = function (k) { var v = parseFloat(String(c[k] || '').replace(/,/g, '')); return isNaN(v) ? null : v; };
+    var cost = num('unit'), ship = num('ship'), ppl = num('ppl'), qty = num('qty');
+    var ok = cost != null && ship != null && ppl != null && qty != null;
+    var total = ok ? (cost * qty + ship) * ppl : null;
+    var inp = function (k, label, ph) {
+      return '<label class="fld">' + label + '<input type="text" inputmode="decimal" data-act="costin" data-k="' + k + '" value="' + esc(c[k] || '') + '" placeholder="' + ph + '"></label>';
+    };
+    var cs = '<div class="card"><div class="warn" style="margin-bottom:10px"><b>' + esc(C.premise) + '</b></div><div class="note" style="margin-bottom:10px">' + esc(C.note) + '</div>' +
+      '<div class="form costf">' + inp('unit', '제품 원가 (개당, 원)', '직접 입력') + inp('qty', '1인당 제공 수량 (개)', '직접 입력') + inp('ship', '배송비 (건당, 원)', '직접 입력') + inp('ppl', '제공 인원 (명)', '직접 입력') + '</div>' +
+      '<table class="kv" style="margin-top:10px"><tr><th>예상 비용</th><td><b>' + (ok ? total.toLocaleString('ko-KR') + '원' : '입력 필요') + '</b><div class="hint">계산식: (제품 원가 × 수량 + 배송비) × 인원. 광고비·현금 원고료는 0으로 보고 계산에 넣지 않습니다.' +
+      (list.length ? ' 현재 목록에서 "제품 발송" 이상 ' + list.filter(function (r) { return stIdx(r.status) >= 3; }).length + '명.' : '') + '</div></td></tr>' +
+      '<tr><th>비용에 넣지 않은 것</th><td>' + C.unknown.map(function (u) { return '<div>' + badge('verify') + ' ' + esc(u) + '</div>'; }).join('') + '</td></tr></table></div>';
+    return head('시딩 채널 · 3단계 퍼널 · 비용 구조', '채널 두 개의 진행 방식, 단계별 이번 주 할 일과 지표, 비용 구조입니다. 값이 없는 칸은 지어내지 않고 "확인 필요"로 표시했습니다.') +
+      '<div class="section"><h3>시딩 채널</h3>' + ch + '</div><div class="section"><h3>3단계 퍼널</h3>' + fn + '</div><div class="section"><h3>비용 구조</h3>' + cs + '</div>';
+  }
+
+  /* ───────── 탭: 인플루언서 관리 (브라우저 저장) ───────── */
+  ui.inf = { sheet: '전체', f: 'all', q: '', open: null };
+  function csvParse(text, delim) {
+    var rows = [], row = [], cur = '', q = false, i, ch;
+    text = text.replace(/^﻿/, '');
+    for (i = 0; i < text.length; i++) {
+      ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(cur); cur = ''; }
+      else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (ch !== '\r') cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  var ALIAS = {
+    name: ['계정명', '이름', 'name'], acct: ['인플루언서id', '계정id', '계정', '아이디', 'id'], chan: ['채널'],
+    foll: ['팔로워(명)', '팔로워'], cat: ['카테고리', '주요타겟및특징', '주요타겟'], status: ['진행여부', '상태'],
+    next: ['다음연락일'], memo: ['메모'], sheet: ['탭', '시트']
+  };
+  function norm(h) { return String(h || '').toLowerCase().replace(/\s+/g, ''); }
+  function importRows(text, defSheet) {
+    var delim = text.indexOf('\t') >= 0 ? '\t' : ',';
+    var rows = csvParse(text, delim), hi = -1, map = {};
+    for (var r = 0; r < Math.min(rows.length, 6) && hi < 0; r++) {
+      var m = {}, hits = 0;
+      rows[r].forEach(function (h, ci) {
+        var nh = norm(h);
+        Object.keys(ALIAS).forEach(function (k) { if (m[k] == null && ALIAS[k].indexOf(nh) >= 0) { m[k] = ci; hits++; } });
+      });
+      if (hits >= 2) { hi = r; map = m; }
+    }
+    if (hi < 0) { map = { name: 0, acct: 1, chan: 2, foll: 3, cat: 4, status: 5, next: 6, memo: 7 }; hi = -1; }
+    var list = infList(), added = 0, updated = 0, S = D.plan.infl.status;
+    rows.slice(hi + 1).forEach(function (cells) {
+      var g = function (k) { return map[k] != null && cells[map[k]] != null ? String(cells[map[k]]).trim() : ''; };
+      if (!g('name') && !g('acct')) return;
+      var st = g('status'), memo = g('memo');
+      if (st && S.indexOf(st) < 0) { memo = (memo ? memo + ' / ' : '') + '원본 진행여부: ' + st; st = ''; }
+      var rec = { name: g('name'), acct: g('acct'), chan: g('chan'), foll: g('foll'), cat: g('cat'), status: st || S[0], next: g('next'), memo: memo, sheet: g('sheet') || (defSheet && defSheet !== '전체' ? defSheet : '미지정') };
+      var ex = rec.acct ? list.filter(function (x) { return x.acct === rec.acct && x.sheet === rec.sheet; })[0] : null;
+      if (ex) {
+        ['name', 'chan', 'foll', 'cat', 'next', 'memo'].forEach(function (k) { if (rec[k]) ex[k] = rec[k]; });
+        if (st) ex.status = st; updated++;
+      } else { rec.id = uid(); rec.log = []; list.push(rec); added++; }
+    });
+    store.set('kl.inf', list);
+    return { added: added, updated: updated, header: hi >= 0 };
+  }
+  function infRows() {
+    var I = ui.inf, t = today(), q = I.q.toLowerCase();
+    return infList().filter(function (r) {
+      if (I.sheet !== '전체' && r.sheet !== I.sheet) return false;
+      if (I.f === 'today' && !(r.next && r.next <= t && stIdx(r.status) < 6)) return false;
+      if (q && (r.name + ' ' + r.acct + ' ' + r.memo + ' ' + r.cat).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+  function infTable() {
+    var I = ui.inf, S = D.plan.infl.status, t = today(), rows = infRows();
+    if (!rows.length) return '<div class="note">표시할 사람이 없습니다. 위에서 CSV를 올리거나 표를 붙여넣거나 한 명씩 추가하세요.' + (I.f === 'today' ? ' (오늘 연락할 사람 필터 적용 중)' : '') + '</div>';
+    return table(['이름', '계정', '채널', '팔로워', '카테고리', '상태', '다음 연락일', '메모'], rows.map(function (r) {
+      var due = r.next && r.next <= t && stIdx(r.status) < 6;
+      var open = I.open === r.id;
+      var main = '<tr' + (due ? ' class="due"' : '') + '><td><button class="btn sm" data-act="infopen" data-id="' + r.id + '">' + (open ? '▾ ' : '▸ ') + esc(r.name || '(이름 없음)') + '</button></td>' +
+        '<td>' + esc(r.acct) + '</td><td>' + esc(r.chan) + '</td><td>' + esc(r.foll) + '</td><td>' + esc(r.cat) + '</td>' +
+        '<td><select data-act="infst" data-id="' + r.id + '" aria-label="상태">' + S.map(function (s) { return '<option' + (s === r.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + esc(r.next) + (due ? ' <span class="tag">오늘 연락</span>' : '') + '</td><td>' + esc(r.memo) + '</td></tr>';
+      if (!open) return main;
+      var step = S.map(function (s, i) { return '<button class="chip' + (s === r.status ? ' on' : '') + '" data-act="infstep" data-id="' + r.id + '" data-v="' + s + '">' + (i + 1) + '. ' + s + '</button>'; }).join('');
+      var log = (r.log || []).slice().reverse().map(function (l) { return '<li><b>' + esc(l.d) + '</b> ' + esc(l.t) + '</li>'; }).join('') || '<li class="hint">연락 이력이 없습니다.</li>';
+      return main + '<tr><td colspan="8" class="detail"><div class="chips" style="margin-bottom:8px">' + step + '</div>' +
+        '<div class="form infd"><label class="fld">채널<select data-act="infchan" data-id="' + r.id + '"><option value=""></option>' + D.plan.infl.channels.map(function (c) { return '<option' + (c === r.chan ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
+        '<label class="fld">다음 연락일<input type="date" data-act="infnext" data-id="' + r.id + '" value="' + esc(r.next) + '"></label>' +
+        '<label class="fld wide">메모<textarea data-act="infmemo" data-id="' + r.id + '" rows="2">' + esc(r.memo) + '</textarea></label></div>' +
+        '<h4 style="margin:10px 0 4px">연락 이력</h4><ul class="glist">' + log + '</ul>' +
+        '<div class="toolbar"><input type="text" id="log-t" placeholder="오늘 연락한 내용 (예: 이메일 발송, 회신 대기)" style="flex:1;min-width:200px"><button class="btn pri" data-act="infloga" data-id="' + r.id + '">이력 추가</button><button class="btn" data-act="infdel" data-id="' + r.id + '">이 사람 삭제</button></div></td></tr>';
+    }), 'inftbl');
+  }
+  function viewInfl() {
+    var I = ui.inf, P = D.plan.infl, list = infList(), t = today();
+    var dueN = list.filter(function (r) { return r.next && r.next <= t && stIdx(r.status) < 6; }).length;
+    var chips = ['전체'].concat(P.tabs).concat(list.some(function (r) { return r.sheet === '미지정'; }) ? ['미지정'] : []).map(function (s) {
+      return '<button class="chip' + (I.sheet === s ? ' on' : '') + '" data-act="infsheet" data-v="' + esc(s) + '">' + esc(s) + '</button>';
+    }).join('');
+    return head('인플루언서 관리', '한 사람씩 상태·연락일·이력을 관리합니다. 입력한 내용은 이 브라우저에만 저장되고(새로고침해도 남음) 공개 저장소에는 올라가지 않습니다.') +
+      '<div class="note" style="margin-bottom:12px"><b>구글 시트 연결 방식:</b> 이 화면은 서버·로그인이 없는 정적 페이지라 시트에 직접 쓸 수 없습니다. 그래서 시트에서 복사해 붙여넣거나 CSV로 올려 가져오고, 바꾼 내용은 CSV로 내려받아 시트에 붙여넣습니다. 기준 시트는 "' + esc(P.sheetName) + '"이며 칼럼 이름(' + esc(P.cols.slice(0, 4).join(' · ')) + ' 등)은 시트 그대로 인식합니다. 시트에 "진행여부" 칼럼이 이미 있어 새 칼럼은 필요 없습니다.</div>' +
+      '<div class="card" style="margin-bottom:12px"><h4 style="margin-bottom:6px">목록 가져오기</h4>' +
+      '<div class="toolbar"><input type="file" id="inf-file" accept=".csv,.tsv,.txt"><span class="hint">현재 탭 선택: <b>' + esc(I.sheet) + '</b> (탭 칼럼이 없는 파일은 이 탭으로 들어갑니다)</span></div>' +
+      '<textarea id="inf-paste" class="brief" rows="3" placeholder="시트에서 표를 복사해 여기에 붙여넣으세요 (제목 줄이 있어도 칼럼 이름 줄을 찾아 읽습니다)"></textarea>' +
+      '<div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="infpaste">붙여넣은 표 가져오기</button><span id="inf-msg" class="hint" role="status"></span></div>' +
+      '<h4 style="margin:10px 0 6px">한 명 추가</h4><div class="toolbar"><input type="text" id="a-name" placeholder="이름(계정명)"><input type="text" id="a-acct" placeholder="계정(ID)"><select id="a-chan"><option value="">채널</option>' + P.channels.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select><button class="btn" data-act="infadd">추가</button></div></div>' +
+      '<div class="toolbar"><div class="chips">' + chips + '</div></div>' +
+      '<div class="toolbar"><button class="chip' + (I.f === 'all' ? ' on' : '') + '" data-act="inff" data-v="all">전체 ' + list.length + '명</button><button class="chip' + (I.f === 'today' ? ' on' : '') + '" data-act="inff" data-v="today">오늘 연락할 사람 ' + dueN + '명</button>' +
+      '<input type="search" id="inf-q" placeholder="이름·계정·메모 검색" value="' + esc(I.q) + '"><button class="btn" data-act="infcsv">CSV 내려받기</button><button class="btn" data-act="infsheetcopy">진행여부 열만 복사</button><span id="inf-msg2" class="hint" role="status"></span></div>' +
+      '<div id="inf-tbl">' + infTable() + '</div>' +
+      '<div class="hint" style="margin-top:8px">"오늘 연락할 사람" = 다음 연락일이 오늘이거나 지난 사람 중 아직 "공구 전환" 전인 사람. 상태는 ' + esc(P.status.join(' → ')) + ' 순서입니다.</div>';
+  }
+  function csvCell(x) { x = String(x == null ? '' : x); return /[",\n\r]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }
+  function download(name, text) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function infCsv() {
+    var rows = [['탭', '인플루언서 ID', '계정명', '채널', '팔로워(명)', '카테고리', '진행여부', '다음 연락일', '메모', '연락 이력']];
+    infList().forEach(function (r) {
+      rows.push([r.sheet, r.acct, r.name, r.chan, r.foll, r.cat, r.status, r.next, r.memo, (r.log || []).map(function (l) { return l.d + ' ' + l.t; }).join(' | ')]);
+    });
+    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  }
+  function infAct(act, el) {
+    var id = el.getAttribute('data-id'), v = el.getAttribute('data-v') != null ? el.getAttribute('data-v') : el.value, list = infList();
+    var rec = list.filter(function (r) { return r.id === id; })[0];
+    var save = function () { store.set('kl.inf', list); };
+    if (act === 'infopen') { ui.inf.open = ui.inf.open === id ? null : id; return render(); }
+    if ((act === 'infst' || act === 'infstep') && rec) { rec.status = v; save(); return render(); }
+    if (act === 'infchan' && rec) { rec.chan = v; save(); return render(); }
+    if (act === 'infnext' && rec) { rec.next = v; save(); return render(); }
+    if (act === 'infmemo' && rec) { rec.memo = v; save(); return render(); }
+    if (act === 'infloga' && rec) {
+      var t = ($('#log-t').value || '').trim(); if (!t) return;
+      rec.log = rec.log || []; rec.log.push({ d: today(), t: t }); save(); return render();
+    }
+    if (act === 'infdel') { store.set('kl.inf', list.filter(function (r) { return r.id !== id; })); ui.inf.open = null; return render(); }
+  }
+
   /* ───────── 렌더·이벤트 ───────── */
-  var VIEWS = { status: viewStatus, legal: viewLegal, comp: viewComp, seed: viewSeed, work: viewWork, road: viewRoad };
+  var VIEWS = { status: viewStatus, legal: viewLegal, comp: viewComp, seed: viewSeed, guide: viewGuide, plan: viewPlan, infl: viewInfl, work: viewWork, road: viewRoad };
   function renderTabs() {
     $('#tabs').innerHTML = TABS.map(function (t) {
       return '<button class="tab" role="tab" data-act="tab" data-v="' + t.id + '" aria-selected="' + (ui.tab === t.id) + '">' + t.label + '</button>';
@@ -414,6 +732,7 @@
   }
   function render() {
     renderTabs();
+    renderMode();
     $('#main').innerHTML = VIEWS[ui.tab]();
   }
   function go(id, noHash) {
@@ -434,6 +753,31 @@
     if (act === 'exprst') { ui.exprSt = v; return render(); }
     if (act === 'compsub') { ui.compSub = v; return render(); }
     if (act === 'worksub') { ui.workSub = v; return render(); }
+    if (act === 'mode') { ui.mode = v === 'prod' ? 'prod' : 'common'; store.set('kl.mode', ui.mode); if (ui.tab !== 'guide') return go('guide'); return render(); }
+    if (act === 'gprod') { ui.gprod = v; return render(); }
+    if (act === 'infsheet') { ui.inf.sheet = v; return render(); }
+    if (act === 'inff') { ui.inf.f = v; return render(); }
+    if (act === 'infopen' || act === 'infstep' || act === 'infloga' || act === 'infdel') return infAct(act, el);
+    if (act === 'infadd') {
+      var nm = $('#a-name').value.trim(), ac = $('#a-acct').value.trim();
+      if (!nm && !ac) return;
+      var l = infList(); l.push({ id: uid(), name: nm, acct: ac, chan: $('#a-chan').value, foll: '', cat: '', status: D.plan.infl.status[0], next: '', memo: '', log: [], sheet: ui.inf.sheet === '전체' ? '미지정' : ui.inf.sheet });
+      store.set('kl.inf', l); return render();
+    }
+    if (act === 'infpaste') {
+      var tx = $('#inf-paste').value; if (!tx.trim()) { $('#inf-msg').textContent = '붙여넣은 내용이 없습니다.'; return; }
+      var res = importRows(tx, ui.inf.sheet); render(); var mm = $('#inf-msg'); if (mm) mm.textContent = res.added + '명 추가, ' + res.updated + '명 갱신' + (res.header ? '' : ' (칼럼 이름 줄을 못 찾아 기본 순서로 읽음: 이름, 계정, 채널, 팔로워, 카테고리, 상태, 다음 연락일, 메모)'); return;
+    }
+    if (act === 'infcsv') { download('kanna-influencers-' + today() + '.csv', infCsv()); var m2 = $('#inf-msg2'); if (m2) m2.textContent = 'CSV를 내려받았습니다. 구글 시트에 가져오거나 붙여넣으세요.'; return; }
+    if (act === 'infsheetcopy') {
+      var tsv = infList().map(function (r) { return [r.sheet, r.acct, r.status].join('\t'); }).join('\n');
+      var ta = document.createElement('textarea'); ta.value = '탭\t인플루언서 ID\t진행여부\n' + tsv; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      var okc = false; try { okc = document.execCommand('copy'); } catch (e) { /* ignore */ } ta.remove();
+      var m3 = $('#inf-msg2'); if (m3) m3.textContent = okc ? '탭·ID·진행여부 3열을 복사했습니다.' : '복사에 실패했습니다. CSV를 내려받아 사용하세요.'; return;
+    }
+    if (act === 'gpurp') { ui.gpurp = v === 'gonggu' ? 'gonggu' : 'seed'; return render(); }
+    if (act === 'gcopy') return copyText(briefText(ui.mode, ui.gprod, ui.gpurp), '브리프 문장을 복사했습니다.');
+    if (act === 'gtsv') return copyText(briefTsv(ui.mode, ui.gprod, ui.gpurp), '구글 시트용 TSV를 복사했습니다. 시트 셀에 붙여넣으세요.');
     if (act === 'itemf') { ui.itemF = v; return render(); }
     if (act === 'ckreset') { store.set('kl.checks', {}); return render(); }
     if (act === 'badd') {
@@ -470,7 +814,16 @@
     var el = ev.target;
     if (el.id === 'expr-scope') { ui.exprScope = el.value; $('#expr-tbl').innerHTML = exprTable(); return; }
     if (el.id === 'imp-file') return doImport(el);
+    if (el.id === 'inf-file') {
+      var f = el.files && el.files[0]; if (!f) return;
+      var fr = new FileReader();
+      fr.onload = function () { var res = importRows(String(fr.result), ui.inf.sheet); render(); var mm = $('#inf-msg'); if (mm) mm.textContent = f.name + ': ' + res.added + '명 추가, ' + res.updated + '명 갱신'; };
+      fr.readAsText(f, 'utf-8'); return;
+    }
     var act = el.getAttribute && el.getAttribute('data-act');
+    if (act === 'infst' || act === 'infchan' || act === 'infnext' || act === 'infmemo') return infAct(act, el);
+    if (act === 'fchk') { var fk = store.get('kl.fchk', {}); fk[el.getAttribute('data-k')] = el.checked; store.set('kl.fchk', fk); return; }
+    if (act === 'costin') { var cc = store.get('kl.cost', {}); cc[el.getAttribute('data-k')] = el.value; store.set('kl.cost', cc); return render(); }
     if (act === 'ck') {
       var c = store.get('kl.checks', {}); c[el.getAttribute('data-id')] = el.checked; store.set('kl.checks', c); return render();
     }
@@ -481,6 +834,7 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target;
     if (el.id === 'expr-q') { ui.exprQ = el.value; $('#expr-tbl').innerHTML = exprTable(); }
+    if (el.id === 'inf-q') { ui.inf.q = el.value; $('#inf-tbl').innerHTML = infTable(); }
     if (el.id === 'item-q') { ui.itemQ = el.value; $('#item-tbl').innerHTML = itemTable(); }
   });
   window.addEventListener('hashchange', function () { go(location.hash.slice(1), true); });
