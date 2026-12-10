@@ -180,7 +180,7 @@
     var rows = order.reduce(function (a, ty) {
       return a.concat(D.compBalm.filter(function (c) { return c.ty === ty; }));
     }, []);
-    var own = '<tr style="background:var(--green-l)"><td><b>우리</b></td><td><b>닥터 칸나 랩</b></td><td>릴렉스 힐링밤 21g</td><td>쿠팡 52,110원 ' + badge('verify') + '</td><td>카테고리 정의 전 (바디 릴렉싱 스틱 vs 멀티밤)</td></tr>';
+    var own = '<tr style="background:var(--green-l)"><td><b>우리</b></td><td><b>닥터 칸나 랩</b></td><td>3분 온열 릴렉스 온열 힐링밤 21g</td><td>쿠팡 52,110원 ' + badge('verify') + '</td><td>카테고리 정의 전 (바디 릴렉싱 스틱 vs 멀티밤)</td></tr>';
     return snap() + '<div style="height:12px"></div>' +
       '<h3 style="margin-bottom:8px">밤 카테고리</h3>' +
       table(['구분', '브랜드', '제품', '가격 관측', '메시지·차별축'], [own].concat(rows.map(function (c) {
