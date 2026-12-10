@@ -436,13 +436,15 @@
     ['absolute', 'numbers', 'ad', 'tags'].forEach(function (k) { S.push(rule(k)); });
     if (!P) return S;
     var tag = function (arr) { return arr.map(function (i) { return { t: i.t, b: i.b, src: 'prod' }; }); };
-    if (purpose === 'seed') {
-      S.push({ key: 'p-scene', h: '시딩 · 사용 장면', items: tag(P.seed.scenes) });
-      S.push({ key: 'p-review', h: '시딩 · 후기·체감 표현', items: tag(P.seed.review) });
-      S.push({ key: 'p-ad', h: '시딩 · 광고 표기', items: [{ t: '위 "광고 표기" 규칙을 그대로 적용한다 (모든 게시물에 광고 표기, 클린본·2차 활용 동의 여부는 조건 칸에서 확인)', b: 'ok', src: 'prod' }] });
-    } else {
-      S.push({ key: 'p-price', h: '공구 · 가격·할인율', items: tag(P.gonggu.price) });
-      S.push({ key: 'p-link', h: '공구 · 판매 링크', items: [{ t: P.gonggu.linkNote.t, b: P.gonggu.linkNote.b, src: 'prod', link: P.link }] });
+    var g = function (grp, o) { o.grp = grp; return o; };
+    if (purpose === 'seed' || purpose === 'both') {
+      S.push(g('seed', { key: 'p-scene', h: '시딩 · 사용 장면', items: tag(P.seed.scenes) }));
+      S.push(g('seed', { key: 'p-review', h: '시딩 · 후기·체감 표현', items: tag(P.seed.review) }));
+      S.push(g('seed', { key: 'p-ad', h: '시딩 · 광고 표기', items: [{ t: '위 "광고 표기" 규칙을 그대로 적용한다 (모든 게시물에 광고 표기, 클린본·2차 활용 동의 여부는 조건 칸에서 확인)', b: 'ok', src: 'prod' }] }));
+    }
+    if (purpose === 'gonggu' || purpose === 'both') {
+      S.push(g('gonggu', { key: 'p-price', h: '공구 · 가격·할인율', items: tag(P.gonggu.price) }));
+      S.push(g('gonggu', { key: 'p-link', h: '공구 · 판매 링크', items: [{ t: P.gonggu.linkNote.t, b: P.gonggu.linkNote.b, src: 'prod', link: P.link }] }));
     }
     var prod = D.products.filter(function (x) { return x.id === pid; })[0] || { usable: [], hold: [] };
     var ex = D.expressions.filter(function (e) { return e.scope === P.scope; });
@@ -454,23 +456,27 @@
     ex.filter(function (e) { return e.st === 'use'; }).forEach(function (e) { if (!seen[e.t]) add(use, { t: e.t, st: 'use', src: 'prod', note: e.cond ? '조건: ' + e.cond : '' }); });
     prod.hold.forEach(function (h) { (h.b === 'ban' ? ban : hold).push({ t: h.t, b: h.b, src: 'prod' }); seen[h.t] = 1; seen['k:' + sk(h.t)] = 1; });
     ex.filter(function (e) { return e.st !== 'use'; }).forEach(function (e) { add(e.st === 'ban' ? ban : hold, { t: e.t, b: stItem(e.st), alt: e.alt, src: 'prod' }); });
-    S.push({ key: 'x-use', h: '사용 가능 표현 (조건부)', items: use, use: true });
-    S.push({ key: 'x-hold', h: '보류 표현 (근거 확인 전)', items: hold });
-    S.push({ key: 'x-ban', h: '사용 금지 표현 (상품)', items: ban });
+    var gx = purpose === 'both' ? 'expr' : undefined;
+    S.push({ key: 'x-use', grp: gx, h: '사용 가능 표현 (조건부)', items: use, use: true });
+    S.push({ key: 'x-hold', grp: gx, h: '보류 표현 (근거 확인 전)', items: hold });
+    S.push({ key: 'x-ban', grp: gx, h: '사용 금지 표현 (상품)', items: ban });
     return S;
   }
   function plain(t) {
     return String(t).replace(/\s*\((?:컨텍스트|10장)[^)]*\)/g, '').replace(/\s*\(10장[^)]*\)/g, '');
   }
+  var GRP = { seed: '시딩', gonggu: '공구', expr: '상품 표현 기준' };
   function briefTitle(mode, pid, purpose) {
-    return mode === 'prod' ? prodName(pid) + ' · ' + (purpose === 'seed' ? '시딩' : '공구') : '브랜드 공통';
+    return mode === 'prod' ? prodName(pid) + ' · ' + (purpose === 'seed' ? '시딩' : purpose === 'both' ? '시딩+공구' : '공구') : '브랜드 공통';
   }
   function briefText(mode, pid, purpose) {
     var S = compose(mode, pid, purpose), L = [], todo = [];
     L.push('[닥터칸나랩 인플루언서 브리프 · ' + briefTitle(mode, pid, purpose) + ']');
     L.push('※ 이 초안은 담당자 확인 후 보냅니다.');
+    var lastGrp;
     S.forEach(function (s) {
       if (!s.items.length) return;
+      if (s.grp && s.grp !== lastGrp) { lastGrp = s.grp; L.push(''); L.push('▶ ' + GRP[s.grp]); }
       L.push(''); L.push('■ ' + s.h);
       s.items.forEach(function (i) {
         var line = '- ' + plain(i.t) + (i.alt ? ' (대체: ' + i.alt + ')' : '') + (i.note ? ' (' + i.note + ')' : '') + (i.link ? ' ' + i.link : '');
@@ -498,21 +504,29 @@
     return '<li>' + (st ? st + ' ' : '') + t + (i.src === 'prod' ? ' <span class="tag">상품 기준</span>' : '') +
       (i.alt ? '<div class="hint">대체: ' + esc(i.alt) + '</div>' : '') + (i.note ? '<div class="hint">' + esc(i.note) + '</div>' : '') + '</li>';
   }
-  function guideSelectors() {
-    var G = D.guide, h = '';
-    if (ui.mode === 'prod') {
-      h += '<div class="gsel"><b>상품군 · 상품</b>' + G.categories.map(function (c) {
-        var ps = Object.keys(G.products).filter(function (id) { return G.products[id].cat === c.id; });
-        if (!ps.length) return '';
-        return '<span class="gcat">' + esc(c.name) + '</span>' + ps.map(function (id) {
-          return '<button class="chip' + (ui.gprod === id ? ' on' : '') + '" data-act="gprod" data-v="' + id + '">' + esc(prodName(id)) + '</button>';
-        }).join('');
-      }).join('') + '</div>' +
-        '<div class="gsel"><b>용도</b>' + [['seed', '시딩용'], ['gonggu', '공구용']].map(function (p) {
-          return '<button class="chip' + (ui.gpurp === p[0] ? ' on' : '') + '" data-act="gpurp" data-v="' + p[0] + '">' + p[1] + '</button>';
-        }).join('') + '</div>';
-    }
-    return h;
+  var PURP = [['seed', '시딩'], ['gonggu', '공구'], ['both', '시딩+공구']];
+  function presetRow(pos) {
+    var G = D.guide, h = '<button class="chip' + (ui.mode === 'common' ? ' on' : '') + '" data-act="gpreset" data-v="common">브랜드 공통</button>';
+    Object.keys(G.products).forEach(function (id) {
+      PURP.forEach(function (p) {
+        var on = ui.mode === 'prod' && ui.gprod === id && ui.gpurp === p[0];
+        h += '<button class="chip' + (on ? ' on' : '') + '" data-act="gpreset" data-v="' + id + ':' + p[0] + '">' + esc(G.products[id].short || prodName(id)) + ' ' + p[1] + '</button>';
+      });
+    });
+    return '<div class="card gpick gpreset" data-pos="' + pos + '"><div class="gsel"><b>원탭 가이드</b>' + h + '</div></div>';
+  }
+  function gcards(S) {
+    var out = '', last, open = false;
+    var card = function (s) { return s.items.length ? '<div class="card"><h4>' + esc(s.h) + '</h4><ul class="glist">' + s.items.map(itemHtml).join('') + '</ul></div>' : ''; };
+    S.forEach(function (s) {
+      if (s.grp !== last) {
+        if (open) out += '</div>';
+        last = s.grp; open = true;
+        out += (s.grp ? '<h3 class="ghead">' + GRP[s.grp] + '</h3>' : '') + '<div class="grid g2 gcards">';
+      }
+      out += card(s);
+    });
+    return out + (open ? '</div>' : '');
   }
   function viewGuide() {
     var G = D.guide, mode = ui.mode, pid = ui.gprod, purpose = ui.gpurp;
@@ -520,14 +534,11 @@
     var S = compose(mode, pid, purpose), txt = briefText(mode, pid, purpose);
     var desc = mode === 'common' ? '브랜드 공통: 시딩·공구 안내에 공통으로 들어가는 것만 보입니다.' : '상품별: 브랜드 공통 위에 상품 항목을 더합니다. 겹치는 항목은 상품 쪽이 우선하고 "상품 기준" 표시가 붙습니다.';
     return head('시딩·공구 가이드 · 브리프', desc) +
-      '<div class="card gpick">' + guideSelectors() + '<div class="hint">현재 선택: <b>' + esc(briefTitle(mode, pid, purpose)) + '</b> · 기준일 ' + esc(G.d) + '. 값이 없는 칸은 지어내지 않고 "확인 필요"로 표시합니다.</div></div>' +
-      '<div class="grid g2 gcards">' + S.map(function (s) {
-        if (!s.items.length) return '';
-        return '<div class="card"><h4>' + esc(s.h) + '</h4><ul class="glist">' + s.items.map(itemHtml).join('') + '</ul></div>';
-      }).join('') + '</div>' +
+      presetRow('top') + '<div class="card gpick"><div class="hint">현재 선택: <b>' + esc(briefTitle(mode, pid, purpose)) + '</b> · 기준일 ' + esc(G.d) + '. 값이 없는 칸은 지어내지 않고 "확인 필요"로 표시합니다.</div></div>' +
+      gcards(S) +
       '<div class="section"><h3>브리프 복사</h3><div class="note" style="margin-bottom:10px">위 선택대로 만든 문장입니다. 보내기 전에 담당자 확인이 필요하며, 마지막 "확인 필요" 목록은 발송 전에 지웁니다.</div>' +
       '<textarea id="brief" class="brief" readonly rows="16" aria-label="브리프 문장">' + esc(txt) + '</textarea>' +
-      '<div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="gcopy">브리프 복사</button><button class="btn" data-act="gtsv">구글 시트용 TSV 복사</button><span id="gmsg" class="hint" role="status"></span></div></div>';
+      '<div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="gcopy">브리프 복사</button><button class="btn" data-act="gtsv">구글 시트용 TSV 복사</button><span id="gmsg" class="hint" role="status"></span></div></div>' + presetRow('bottom');
   }
   function renderMode() {
     $('#modebar').innerHTML = '<b>가이드 모드</b>' + [['common', '브랜드 공통'], ['prod', '상품별']].map(function (m) {
@@ -755,6 +766,11 @@
     if (act === 'worksub') { ui.workSub = v; return render(); }
     if (act === 'mode') { ui.mode = v === 'prod' ? 'prod' : 'common'; store.set('kl.mode', ui.mode); if (ui.tab !== 'guide') return go('guide'); return render(); }
     if (act === 'gprod') { ui.gprod = v; return render(); }
+    if (act === 'gpreset') {
+      if (v === 'common') ui.mode = 'common';
+      else { var pp = v.split(':'); ui.mode = 'prod'; ui.gprod = pp[0]; ui.gpurp = pp[1]; }
+      store.set('kl.mode', ui.mode); render(); window.scrollTo(0, 0); return;
+    }
     if (act === 'infsheet') { ui.inf.sheet = v; return render(); }
     if (act === 'inff') { ui.inf.f = v; return render(); }
     if (act === 'infopen' || act === 'infstep' || act === 'infloga' || act === 'infdel') return infAct(act, el);

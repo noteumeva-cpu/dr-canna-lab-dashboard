@@ -172,3 +172,6 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px;min-width:620px}
 .inftbl td select{border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:#fff}
 .inftbl tr.due td{background:#fffaf0}
 .inftbl td.detail{background:#f8faf9}
+
+.ghead{margin:18px 0 8px;font-size:16px;padding-left:10px;border-left:4px solid var(--green)}
+.gpreset{margin-bottom:14px}

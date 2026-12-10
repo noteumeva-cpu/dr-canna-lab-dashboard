@@ -426,7 +426,7 @@ window.KL = {
     },
     products: {
       balm: {
-        cat: 'heat', scope: '힐링밤', link: 'https://www.drcannalab.com/shop_view/?idx=11',
+        cat: 'heat', short: '힐링밤', scope: '힐링밤', link: 'https://www.drcannalab.com/shop_view/?idx=11',
         seed: {
           scenes: [
             { t: '운동 전후 · 장시간 근무 · 하루 끝 루틴 같은 상황형 장면', b: '' },
@@ -457,7 +457,7 @@ window.KL = {
         }
       },
       sun: {
-        cat: 'uv', scope: '선크림', link: 'https://www.drcannalab.com/shop_view/?idx=29',
+        cat: 'uv', short: '선크림', scope: '선크림', link: 'https://www.drcannalab.com/shop_view/?idx=29',
         seed: {
           scenes: [
             { t: '메이크업 전후, 한쪽 얼굴 비교 같은 실사용 비교 장면', b: 'hyp' },
